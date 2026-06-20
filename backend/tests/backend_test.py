@@ -135,10 +135,10 @@ class TestKnowledge:
         c = s.post(f"{API}/knowledge", json=payload)
         assert c.status_code == 200
         kid = c.json()["id"]
-        assert c.json()["active"] is True
+        assert c.json()["active"] == True
         # patch toggle active
         p = s.patch(f"{API}/knowledge/{kid}", json={"data": {"active": False}})
-        assert p.status_code == 200 and p.json()["active"] is False
+        assert p.status_code == 200 and p.json()["active"] == False
         # delete
         d = s.delete(f"{API}/knowledge/{kid}")
         assert d.status_code == 200

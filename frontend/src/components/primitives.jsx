@@ -79,6 +79,7 @@ export function Counter({ value, duration = 1100, suffix = "", className = "" })
     };
     ref.current = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(ref.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- locals (animate/eased) are recreated each run; only value/duration should retrigger
   }, [value, duration]);
   return (
     <span className={className}>

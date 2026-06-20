@@ -5,13 +5,36 @@ from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional, Any, Dict
 import uuid
 from datetime import datetime, timezone, timedelta
-import random
+import secrets
 
 ROOT_DIR = Path(__file__).parent
+
+
+# Cryptographically secure random helpers (replace stdlib `random`).
+def rint(a, b):
+    return a + secrets.randbelow(b - a + 1)
+
+
+def rchoice(seq):
+    return secrets.choice(seq)
+
+
+def rsample(seq, k):
+    pool = list(seq)
+    k = min(k, len(pool))
+    out = []
+    for _ in range(k):
+        out.append(pool.pop(secrets.randbelow(len(pool))))
+    return out
+
+
+def runiform(a, b):
+    return a + (secrets.randbelow(10_000) / 10_000) * (b - a)
+
 load_dotenv(ROOT_DIR / '.env')
 
 mongo_url = os.environ['MONGO_URL']
@@ -36,15 +59,32 @@ class IntervenePayload(BaseModel):
     note: Optional[str] = None
 
 
+VALID_PRIORITIES = {"kritisch", "hoch", "mittel", "niedrig"}
+
+
 class DecomposePayload(BaseModel):
     objective: str
     priority: Optional[str] = "hoch"
+
+    @field_validator("priority")
+    @classmethod
+    def _check_priority(cls, v):
+        if v not in VALID_PRIORITIES:
+            raise ValueError(f"Ungültige Priorität. Erlaubt: {', '.join(sorted(VALID_PRIORITIES))}")
+        return v
 
 
 class MissionCreate(BaseModel):
     objective: str
     priority: Optional[str] = "mittel"
     owner_agent_id: Optional[str] = None
+
+    @field_validator("priority")
+    @classmethod
+    def _check_priority(cls, v):
+        if v not in VALID_PRIORITIES:
+            raise ValueError(f"Ungültige Priorität. Erlaubt: {', '.join(sorted(VALID_PRIORITIES))}")
+        return v
 
 
 class KnowledgeCreate(BaseModel):
@@ -157,11 +197,7 @@ INTEGRATIONS_SEED = [
 ]
 
 
-async def seed_db():
-    if await db.agents.count_documents({}) > 0:
-        return
-    logger.info("Seeding AgenticOS demo data...")
-
+def _build_agents():
     agents = []
     for i, a in enumerate(AGENTS_SEED):
         agents.append({
@@ -170,37 +206,40 @@ async def seed_db():
             "status": AGENT_STATUS[i % len(AGENT_STATUS)],
             "utilization": a["utilization"], "trust": a["trust"], "tools": a["tools"],
             "color": a["color"], "icon": a["icon"],
-            "permissions": ["lesen", "schreiben", "ausführen"][: random.randint(2, 3)],
+            "permissions": ["lesen", "schreiben", "ausführen"][: rint(2, 3)],
             "scope": "Workspace Helios",
             "escalation": "Bei Risiko > mittel an Operator (Nexus)",
-            "last_activity": (datetime.now(timezone.utc) - timedelta(minutes=random.randint(1, 240))).isoformat(),
-            "tasks_completed": random.randint(40, 320),
-            "success_rate": random.randint(82, 99),
-            "avg_turnaround_min": random.randint(8, 65),
-            "perf_trend": [random.randint(70, 99) for _ in range(8)],
+            "last_activity": (datetime.now(timezone.utc) - timedelta(minutes=rint(1, 240))).isoformat(),
+            "tasks_completed": rint(40, 320),
+            "success_rate": rint(82, 99),
+            "avg_turnaround_min": rint(8, 65),
+            "perf_trend": [rint(70, 99) for _ in range(8)],
         })
-    await db.agents.insert_many([dict(x) for x in agents])
-    by_role = {a["role"]: a for a in agents}
+    return agents
 
-    # Missions + tasks
-    missions = []
-    tasks = []
+
+def _task_status(idx, done, mission_status):
+    if idx < done:
+        return "abgeschlossen"
+    if idx == done and mission_status != "abgeschlossen":
+        return "in Ausführung"
+    return "offen"
+
+
+def _build_missions_tasks(agents, by_role):
+    missions, tasks = [], []
     for m in MISSION_SEED:
         owner = by_role.get(m["role"], agents[0])
         mid = uid()
-        n_sub = len(SUBTASKS_TEMPLATE)
-        done = round(n_sub * m["progress"] / 100)
+        done = round(len(SUBTASKS_TEMPLATE) * m["progress"] / 100)
+        role_offset = AGENTS_SEED.index(next(x for x in AGENTS_SEED if x["role"] == m["role"]))
         for idx, st in enumerate(SUBTASKS_TEMPLATE):
-            if idx < done:
-                tstatus = "abgeschlossen"
-            elif idx == done and m["status"] != "abgeschlossen":
-                tstatus = "in Ausführung"
-            else:
-                tstatus = "offen"
-            assignee = agents[(idx + AGENTS_SEED.index(next(x for x in AGENTS_SEED if x["role"] == m["role"]))) % len(agents)]
+            tstatus = _task_status(idx, done, m["status"])
+            if m["status"] == "blockiert" and idx == done:
+                tstatus = "blockiert"
+            assignee = agents[(idx + role_offset) % len(agents)]
             tasks.append({
-                "id": uid(), "mission_id": mid, "title": st, "order": idx,
-                "status": tstatus if m["status"] != "blockiert" or idx != done else "blockiert",
+                "id": uid(), "mission_id": mid, "title": st, "order": idx, "status": tstatus,
                 "owner_agent_id": assignee["id"], "owner_role": assignee["role"],
                 "priority": m["priority"],
                 "depends_on": idx - 1 if idx > 0 else None,
@@ -212,99 +251,97 @@ async def seed_db():
             "owner_agent_id": owner["id"], "owner_role": owner["role"],
             "active_context": ["Projekt Helios", "Operating Principles"],
             "required_approvals": 1 if m["priority"] in ("kritisch", "hoch") else 0,
-            "created_at": (datetime.now(timezone.utc) - timedelta(days=random.randint(1, 18))).isoformat(),
-            "due_at": (datetime.now(timezone.utc) + timedelta(days=random.randint(1, 12))).isoformat(),
-            "artifacts": random.randint(0, 6),
+            "created_at": (datetime.now(timezone.utc) - timedelta(days=rint(1, 18))).isoformat(),
+            "due_at": (datetime.now(timezone.utc) + timedelta(days=rint(1, 12))).isoformat(),
+            "artifacts": rint(0, 6),
         })
-    await db.missions.insert_many(missions)
-    await db.tasks.insert_many(tasks)
+    return missions, tasks
 
-    # Workflows + runs
-    workflows = []
-    runs = []
+
+def _build_workflow_steps(workflow, agents):
+    steps = []
+    for si, stype in enumerate(WF_STEP_TYPES):
+        agent = rchoice(agents) if stype == "agent" else None
+        label = {
+            "trigger": workflow["trigger"], "agent": agent["name"] if agent else "Agent",
+            "condition": "Risiko prüfen", "approval": "Freigabe-Gate", "output": "Ergebnis speichern",
+        }[stype]
+        steps.append({
+            "id": uid(), "order": si, "type": stype, "label": label,
+            "agent_id": agent["id"] if agent else None,
+            "agent_role": agent["role"] if agent else None,
+        })
+    return steps
+
+
+def _build_workflows_runs(agents):
+    workflows, runs = [], []
+    states = ["completed", "completed", "failed", "running"]
     for w in WORKFLOW_SEED:
         wid = uid()
-        steps = []
-        for si, stype in enumerate(WF_STEP_TYPES):
-            agent = random.choice(agents) if stype == "agent" else None
-            steps.append({
-                "id": uid(), "order": si, "type": stype,
-                "label": {
-                    "trigger": w["trigger"], "agent": agent["name"] if agent else "Agent",
-                    "condition": "Risiko prüfen", "approval": "Freigabe-Gate",
-                    "output": "Ergebnis speichern",
-                }[stype],
-                "agent_id": agent["id"] if agent else None,
-                "agent_role": agent["role"] if agent else None,
-            })
+        steps = _build_workflow_steps(w, agents)
         workflows.append({
             "id": wid, "name": w["name"], "trigger": w["trigger"], "status": w["status"],
             "version": w["version"], "steps": steps,
-            "runs_total": random.randint(12, 240), "success_rate": random.randint(78, 99),
-            "avg_duration_min": random.randint(3, 40),
-            "updated_at": (datetime.now(timezone.utc) - timedelta(hours=random.randint(1, 72))).isoformat(),
+            "runs_total": rint(12, 240), "success_rate": rint(78, 99),
+            "avg_duration_min": rint(3, 40),
+            "updated_at": (datetime.now(timezone.utc) - timedelta(hours=rint(1, 72))).isoformat(),
             "versions": [
                 {"version": w["version"], "at": now_iso(), "note": "Aktuelle Version"},
-                {"version": "v" + str(round(random.uniform(1, 3), 1)), "at": now_iso(), "note": "Retry-Logik ergänzt"},
+                {"version": "v" + str(round(runiform(1, 3), 1)), "at": now_iso(), "note": "Retry-Logik ergänzt"},
             ],
         })
         for r in range(4):
-            states = ["completed", "completed", "failed", "running"]
             runs.append({
                 "id": uid(), "workflow_id": wid, "workflow_name": w["name"],
                 "status": states[r % len(states)],
-                "started_at": (datetime.now(timezone.utc) - timedelta(hours=random.randint(1, 100))).isoformat(),
-                "duration_min": random.randint(2, 45),
-                "steps_total": len(steps), "steps_done": random.randint(2, len(steps)),
+                "started_at": (datetime.now(timezone.utc) - timedelta(hours=rint(1, 100))).isoformat(),
+                "duration_min": rint(2, 45),
+                "steps_total": len(steps), "steps_done": rint(2, len(steps)),
             })
-    await db.workflows.insert_many(workflows)
-    await db.workflow_runs.insert_many(runs)
+    return workflows, runs
 
-    # Knowledge
-    knowledge = []
-    for k in KNOWLEDGE_SEED:
-        knowledge.append({
-            "id": uid(), "title": k["title"], "type": k["type"], "tags": k["tags"],
-            "body": "Inhalt für " + k["title"] + ". Aktiver Kontext für Missionen und Agenten.",
-            "active": random.choice([True, False, True]),
-            "retention_days": random.choice([30, 90, 180, 365]),
-            "size_kb": random.randint(4, 480),
-            "updated_at": (datetime.now(timezone.utc) - timedelta(days=random.randint(0, 30))).isoformat(),
-            "used_by": random.sample([a["name"] for a in agents], random.randint(1, 3)),
-        })
-    await db.knowledge_items.insert_many(knowledge)
 
-    # Approvals
-    approvals = []
-    approval_items = [
+def _build_knowledge(agents):
+    names = [a["name"] for a in agents]
+    return [{
+        "id": uid(), "title": k["title"], "type": k["type"], "tags": k["tags"],
+        "body": "Inhalt für " + k["title"] + ". Aktiver Kontext für Missionen und Agenten.",
+        "active": rchoice([True, False, True]),
+        "retention_days": rchoice([30, 90, 180, 365]),
+        "size_kb": rint(4, 480),
+        "updated_at": (datetime.now(timezone.utc) - timedelta(days=rint(0, 30))).isoformat(),
+        "used_by": rsample(names, rint(1, 3)),
+    } for k in KNOWLEDGE_SEED]
+
+
+def _build_approvals():
+    items = [
         ("Produktiv-Deploy: Onboarding Flow", "Builder", "kritisch", "Forge möchte in Produktion deployen."),
         ("Externe Daten-Abfrage freigeben", "Research", "hoch", "Vesta möchte externe Quelle abrufen."),
         ("Wissensbasis-Löschung", "Knowledge", "mittel", "Codex möchte veraltete Einträge löschen."),
         ("Integration aktivieren: Slack", "Automation", "hoch", "Relay möchte Slack verbinden."),
     ]
-    for t, role, risk, desc in approval_items:
-        approvals.append({
-            "id": uid(), "title": t, "agent_role": role, "risk": risk, "description": desc,
-            "status": "ausstehend",
-            "requested_at": (datetime.now(timezone.utc) - timedelta(minutes=random.randint(2, 300))).isoformat(),
-        })
-    await db.approvals.insert_many(approvals)
+    return [{
+        "id": uid(), "title": t, "agent_role": role, "risk": risk, "description": desc,
+        "status": "ausstehend",
+        "requested_at": (datetime.now(timezone.utc) - timedelta(minutes=rint(2, 300))).isoformat(),
+    } for t, role, risk, desc in items]
 
-    # Activity logs
+
+def _build_logs():
     logs = []
     for i in range(24):
-        act = random.choice(EXEC_ACTIONS)
+        act = rchoice(EXEC_ACTIONS)
         logs.append({
             "id": uid(), "type": act[0], "agent": act[1], "message": act[2], "level": act[3],
-            "at": (datetime.now(timezone.utc) - timedelta(minutes=i * 7 + random.randint(0, 5))).isoformat(),
+            "at": (datetime.now(timezone.utc) - timedelta(minutes=i * 7 + rint(0, 5))).isoformat(),
         })
-    await db.activity_logs.insert_many(logs)
+    return logs
 
-    # Integrations + settings
-    for ig in INTEGRATIONS_SEED:
-        await db.integration_configs.insert_one({"id": uid(), **ig})
 
-    await db.settings.insert_one({
+def _default_settings():
+    return {
         "id": "workspace",
         "workspace_name": "Helios Operations",
         "default_model": "OpenAI GPT-5.2",
@@ -321,7 +358,30 @@ async def seed_db():
             {"name": "Operator", "permissions": "Ausführung & Freigaben", "members": 0},
             {"name": "Viewer", "permissions": "Nur Lesen", "members": 0},
         ],
-    })
+    }
+
+
+async def seed_db():
+    if await db.agents.count_documents({}) > 0:
+        return
+    logger.info("Seeding AgenticOS demo data...")
+
+    agents = _build_agents()
+    by_role = {a["role"]: a for a in agents}
+    missions, tasks = _build_missions_tasks(agents, by_role)
+    workflows, runs = _build_workflows_runs(agents)
+
+    await db.agents.insert_many([dict(x) for x in agents])
+    await db.missions.insert_many(missions)
+    await db.tasks.insert_many(tasks)
+    await db.workflows.insert_many(workflows)
+    await db.workflow_runs.insert_many(runs)
+    await db.knowledge_items.insert_many(_build_knowledge(agents))
+    await db.approvals.insert_many(_build_approvals())
+    await db.activity_logs.insert_many(_build_logs())
+    for ig in INTEGRATIONS_SEED:
+        await db.integration_configs.insert_one({"id": uid(), **ig})
+    await db.settings.insert_one(_default_settings())
     logger.info("Seeding complete.")
 
 
@@ -563,7 +623,12 @@ async def list_approvals():
 
 @api_router.post("/approvals/{approval_id}/{decision}")
 async def decide_approval(approval_id: str, decision: str, payload: ApprovalDecision = ApprovalDecision()):
+    if decision not in ("approve", "reject"):
+        raise HTTPException(400, "Ungültige Entscheidung — erlaubt: approve oder reject")
     status = "freigegeben" if decision == "approve" else "abgelehnt"
+    a = await db.approvals.find_one({"id": approval_id})
+    if not a:
+        raise HTTPException(404, "Freigabe nicht gefunden")
     await db.approvals.update_one({"id": approval_id}, {"$set": {"status": status, "decided_at": now_iso()}})
     a = await db.approvals.find_one({"id": approval_id})
     await db.activity_logs.insert_one({
@@ -574,31 +639,39 @@ async def decide_approval(approval_id: str, decision: str, payload: ApprovalDeci
     return clean(a)
 
 
+def _compute_kpis(agents, missions, runs):
+    completed = len([m for m in missions if m["status"] == "abgeschlossen"])
+    success_runs = len([r for r in runs if r["status"] == "completed"])
+    bottleneck = len([m for m in missions if m["status"] == "wartet auf Freigabe"])
+    return {
+        "delegated_ratio": 78,
+        "automation_rate": round(success_runs / max(len(runs), 1) * 100),
+        "mission_success": round(completed / max(len(missions), 1) * 100) if missions else 0,
+        "avg_turnaround_min": round(sum(a["avg_turnaround_min"] for a in agents) / max(len(agents), 1)),
+        "approval_bottleneck": bottleneck,
+        "avg_trust": round(sum(a["trust"] for a in agents) / max(len(agents), 1)),
+    }
+
+
+def _monthly_series(builder):
+    months = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun"]
+    return [{"month": m, **builder()} for m in months]
+
+
 @api_router.get("/analytics")
 async def analytics():
     agents = [clean(a) async for a in db.agents.find({})]
     missions = [clean(m) async for m in db.missions.find({})]
     runs = [clean(r) async for r in db.workflow_runs.find({})]
-    completed = len([m for m in missions if m["status"] == "abgeschlossen"])
-    success_runs = len([r for r in runs if r["status"] == "completed"])
-    months = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun"]
+    bottleneck = len([m for m in missions if m["status"] == "wartet auf Freigabe"])
     return {
-        "kpis": {
-            "delegated_ratio": 78,
-            "automation_rate": round(success_runs / max(len(runs), 1) * 100),
-            "mission_success": round(completed / max(len(missions), 1) * 100) if missions else 0,
-            "avg_turnaround_min": round(sum(a["avg_turnaround_min"] for a in agents) / max(len(agents), 1)),
-            "approval_bottleneck": len([m for m in missions if m["status"] == "wartet auf Freigabe"]),
-            "avg_trust": round(sum(a["trust"] for a in agents) / max(len(agents), 1)),
-        },
+        "kpis": _compute_kpis(agents, missions, runs),
         "agent_utilization": [{"name": a["name"], "role": a["role"], "utilization": a["utilization"],
                                "trust": a["trust"], "success": a["success_rate"]} for a in agents],
-        "throughput": [{"month": m, "delegiert": random.randint(40, 120),
-                        "automatisiert": random.randint(30, 100),
-                        "manuell": random.randint(10, 40)} for m in months],
-        "trust_trend": [{"month": m, "trust": random.randint(82, 97),
-                         "erfolg": random.randint(80, 99)} for m in months],
-        "approvals": {"freigegeben": 142, "abgelehnt": 18, "ausstehend": len([m for m in missions if m["status"] == "wartet auf Freigabe"])},
+        "throughput": _monthly_series(lambda: {
+            "delegiert": rint(40, 120), "automatisiert": rint(30, 100), "manuell": rint(10, 40)}),
+        "trust_trend": _monthly_series(lambda: {"trust": rint(82, 97), "erfolg": rint(80, 99)}),
+        "approvals": {"freigegeben": 142, "abgelehnt": 18, "ausstehend": bottleneck},
     }
 
 

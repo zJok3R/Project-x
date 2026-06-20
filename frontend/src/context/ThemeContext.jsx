@@ -10,6 +10,7 @@ export function ThemeProvider({ children }) {
     if (theme === "dark") root.classList.add("dark");
     else root.classList.remove("dark");
     localStorage.setItem("agenticos-theme", theme);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- document/localStorage are stable browser globals
   }, [theme]);
 
   const toggle = () => setTheme((t) => (t === "dark" ? "light" : "dark"));

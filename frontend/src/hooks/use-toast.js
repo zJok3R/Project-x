@@ -143,6 +143,7 @@ function useToast() {
         listeners.splice(index, 1)
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- subscribes/unsubscribes a stable setState to the module-level listeners
   }, [state])
 
   return {

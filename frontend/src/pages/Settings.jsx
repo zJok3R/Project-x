@@ -13,7 +13,10 @@ export default function Settings() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const [local, setLocal] = useState(null);
-  useEffect(() => { if (data) setLocal(data); }, [data]);
+  useEffect(() => {
+    if (data) setLocal(data);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setLocal is a stable setState dispatcher
+  }, [data]);
 
   const save = useMutation({
     mutationFn: (patch) => api.updateSettings(patch),

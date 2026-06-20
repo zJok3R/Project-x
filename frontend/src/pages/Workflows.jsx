@@ -105,8 +105,8 @@ export default function Workflows() {
                 <Panel className="p-6">
                   <Overline className="mb-4 flex items-center gap-2"><History className="w-3 h-3" /> Versionsverlauf</Overline>
                   <div className="space-y-3">
-                    {detail.versions.map((v, i) => (
-                      <div key={i} className="flex items-center gap-3 text-xs">
+                    {detail.versions.map((v) => (
+                      <div key={`${v.version}-${v.at}`} className="flex items-center gap-3 text-xs">
                         <GitCommit className="w-3.5 h-3.5" style={{ color: "var(--text-muted)" }} />
                         <span className="font-mono" style={{ color: "var(--text-primary)" }}>{v.version}</span>
                         <span style={{ color: "var(--text-secondary)" }}>{v.note}</span>
