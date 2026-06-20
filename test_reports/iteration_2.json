@@ -1,0 +1,34 @@
+{
+  "summary": "Frontend-only regression run after AppShell/pages component-extraction refactor. All 14 critical user flows (Command Center delegate, Theme toggle, Missions create+expand, Workflows graph+run, Knowledge CRUD, Execution timeline + 6 intervention buttons, Agents list+detail+filter, Analytics KPIs/charts, Settings inputs/toggles/integrations/export+delete) executed against the live preview URL and passed with 0 console errors. No regressions detected. Backend not retested per instructions.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "AgentDetail", "issues": ["Back-to-agents link still lacks data-testid='back-to-agents' (carried over from iteration_1)."]},
+      {"screen": "Settings - Aufbewahrungsfenster", "issues": ["Retention buttons (30T/90T/180T/365T) still lack data-testid (carried over from iteration_1). They render and are clickable but not programmatically targetable."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_1.json",
+    "/app/test_reports/iteration_2.json"
+  ],
+  "action_items": [
+    "(Optional carry-over) Add data-testid='back-to-agents' on AgentDetail back link.",
+    "(Optional carry-over) Add data-testids to Settings retention buttons (e.g. retention-logs-90)."
+  ],
+  "critical_code_review_comments": [
+    "Pages remain single-file (.jsx) rather than being split into per-page sub-folders — file sizes are all <210 lines so this is fine and well under the 700-line threshold.",
+    "AppShell.jsx (212 lines), primitives.jsx (153) and AgentCore.jsx (162) are well-sized and isolate concerns cleanly.",
+    "All data-testids verified preserved from iteration_1; nav uses nav-command-center (not nav-command) — review_request shorthand 'nav-<id>' is satisfied.",
+    "No console errors during full 8-section walkthrough; theme class flips on <html>; sonner toasts fire as expected ('Mission delegiert', 'Workflow gestartet', 'Eingriff protokolliert', 'Löschung angefordert')."
+  ],
+  "updated_files": ["/app/test_reports/iteration_2.json (new)"],
+  "success_rate": {"backend": "not retested (per request)", "frontend": "100% (14/14 critical flows)"},
+  "test_credentials": "N/A — single-user app, no auth.",
+  "seed_data_creation": "Test run created additional TEST_-prefixed missions and knowledge cards via the UI (harmless demo bloat). Mission count grew to 19; knowledge to 9 cards.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Refactor verified safe. All data-testids stable. Selectors confirmed: nav-{command-center|agents|missions|workflows|knowledge|execution|analytics|settings}, theme-toggle, delegate-objective-input, delegate-priority-select, delegate-submit-button, open-new-mission, new-mission-input, submit-new-mission, mission-toggle-<id>, task-<id>, workflow-item-<id>, wf-step-<idx>, run-workflow-button, open-new-knowledge, knowledge-title-input/type-select/body-input, submit-knowledge, toggle-knowledge-<id>, delete-knowledge-<id>, timeline-<id>, intervene-{approve|reject|edit|reroute|stop|retry}, agent-card-<id>, agent-filter-<f>, kpi-*, workspace-name-input, default-model-select, toggle-approval, integration-toggle-<id>, export-data-button, delete-data-button. Still missing data-testids: back-to-agents on AgentDetail, retention buttons in Settings.",
+  "rca_of_the_issue": "No regression — refactor was a pure component extraction; logic, state and selectors unchanged. Verified by exercising every interactive flow listed in the review_request end-to-end with no console errors."
+}
