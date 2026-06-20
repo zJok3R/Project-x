@@ -15,9 +15,10 @@ function computeNodes(ag, count, cx, cy, radius, t) {
   const nodes = [];
   for (let i = 0; i < count; i++) {
     const a = ag[i];
-    const speed = 0.0004 + (i % 3) * 0.00012;
-    const angle = (i / count) * Math.PI * 2 + t * speed * 60;
-    const wobble = Math.sin(t * 0.0012 + i) * 10;
+    // Slow, steady orbit (≈8–14°/s). The previous `* 60` factor made it spin wildly.
+    const speed = 0.00007 + (i % 3) * 0.00002;
+    const angle = (i / count) * Math.PI * 2 + t * speed;
+    const wobble = Math.sin(t * 0.0006 + i) * 8;
     nodes.push({
       x: cx + Math.cos(angle) * (radius + wobble),
       y: cy + Math.sin(angle) * (radius + wobble),
