@@ -1,19 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { useTheme } from "@/context/ThemeContext";
 
-function drawScene(ctx, canvas, data, t) {
-  const { agents: ag, theme: th } = data;
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
-  const cx = w / 2;
-  const cy = h / 2;
-  const isDark = th === "dark";
-  ctx.clearRect(0, 0, w, h);
-
-  const lineBase = isDark ? "255,255,255" : "10,10,10";
-  const count = Math.max(ag.length, 6);
-  const radius = Math.min(w, h) * 0.34;
-
+function drawRings(ctx, cx, cy, radius, lineBase) {
   ctx.strokeStyle = `rgba(${lineBase},0.05)`;
   ctx.lineWidth = 1;
   for (let r = 1; r <= 3; r++) {
@@ -21,18 +9,26 @@ function drawScene(ctx, canvas, data, t) {
     ctx.arc(cx, cy, radius * (r / 3) + 14, 0, Math.PI * 2);
     ctx.stroke();
   }
+}
 
+function computeNodes(ag, count, cx, cy, radius, t) {
   const nodes = [];
   for (let i = 0; i < count; i++) {
     const a = ag[i];
     const speed = 0.0004 + (i % 3) * 0.00012;
     const angle = (i / count) * Math.PI * 2 + t * speed * 60;
     const wobble = Math.sin(t * 0.0012 + i) * 10;
-    const x = cx + Math.cos(angle) * (radius + wobble);
-    const y = cy + Math.sin(angle) * (radius + wobble);
-    nodes.push({ x, y, color: a?.color || "#A1A1AA", active: a?.status === "aktiv" });
+    nodes.push({
+      x: cx + Math.cos(angle) * (radius + wobble),
+      y: cy + Math.sin(angle) * (radius + wobble),
+      color: a?.color || "#A1A1AA",
+      active: a?.status === "aktiv",
+    });
   }
+  return nodes;
+}
 
+function drawConnections(ctx, nodes, cx, cy, lineBase, t) {
   nodes.forEach((n, i) => {
     const grad = ctx.createLinearGradient(cx, cy, n.x, n.y);
     grad.addColorStop(0, `rgba(${lineBase},0.18)`);
@@ -52,7 +48,9 @@ function drawScene(ctx, canvas, data, t) {
       ctx.fill();
     }
   });
+}
 
+function drawNodes(ctx, nodes, lineBase) {
   nodes.forEach((n) => {
     ctx.beginPath();
     ctx.arc(n.x, n.y, n.active ? 6 : 4, 0, Math.PI * 2);
@@ -66,7 +64,9 @@ function drawScene(ctx, canvas, data, t) {
     ctx.arc(n.x, n.y, n.active ? 10 : 7, 0, Math.PI * 2);
     ctx.stroke();
   });
+}
 
+function drawCore(ctx, cx, cy, lineBase, isDark, t) {
   const pulse = (Math.sin(t * 0.002) + 1) / 2;
   const coreR = 18 + pulse * 4;
   const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, coreR + 22);
@@ -88,6 +88,24 @@ function drawScene(ctx, canvas, data, t) {
   ctx.beginPath();
   ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
   ctx.stroke();
+}
+
+function drawScene(ctx, canvas, data, t) {
+  const { agents: ag, theme: th } = data;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const cx = w / 2;
+  const cy = h / 2;
+  const isDark = th === "dark";
+  const lineBase = isDark ? "255,255,255" : "10,10,10";
+  const radius = Math.min(w, h) * 0.34;
+  const nodes = computeNodes(ag, Math.max(ag.length, 6), cx, cy, radius, t);
+
+  ctx.clearRect(0, 0, w, h);
+  drawRings(ctx, cx, cy, radius, lineBase);
+  drawConnections(ctx, nodes, cx, cy, lineBase, t);
+  drawNodes(ctx, nodes, lineBase);
+  drawCore(ctx, cx, cy, lineBase, isDark, t);
 }
 
 // Runs the requestAnimationFrame loop against a canvas; reads live data from dataRef.

@@ -15,8 +15,7 @@ export default function Settings() {
   const [local, setLocal] = useState(null);
   useEffect(() => {
     if (data) setLocal(data);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setLocal is a stable setState dispatcher
-  }, [data]);
+  }, [data, setLocal]);
 
   const save = useMutation({
     mutationFn: (patch) => api.updateSettings(patch),

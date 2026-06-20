@@ -60,50 +60,50 @@ let webpackConfig = {
   },
 };
 
+// webpack-dev-server v5 removed onBeforeSetupMiddleware/onAfterSetupMiddleware.
+// CRA 5 still injects them which crashes schema validation — migrate to setupMiddlewares.
+function migrateMiddlewareOptions(cfg) {
+  const before = cfg.onBeforeSetupMiddleware;
+  const after = cfg.onAfterSetupMiddleware;
+  delete cfg.onBeforeSetupMiddleware;
+  delete cfg.onAfterSetupMiddleware;
+  if (!before && !after) return;
+  const prevSetup = cfg.setupMiddlewares;
+  cfg.setupMiddlewares = (middlewares, devServer) => {
+    if (before) before(devServer);
+    if (prevSetup) middlewares = prevSetup(middlewares, devServer);
+    if (after) after(devServer);
+    return middlewares;
+  };
+}
+
+// v5: `https`/`http2` moved under `server`. Migrate if CRA injected them.
+function migrateServerOption(cfg) {
+  if (cfg.https === undefined) return;
+  const httpsOpts = cfg.https;
+  delete cfg.https;
+  delete cfg.http2;
+  cfg.server = httpsOpts
+    ? { type: "https", options: typeof httpsOpts === "object" ? httpsOpts : undefined }
+    : { type: "http" };
+}
+
+function applyHealthEndpoints(cfg) {
+  if (!(config.enableHealthCheck && setupHealthEndpoints && healthPluginInstance)) return;
+  const originalSetupMiddlewares = cfg.setupMiddlewares;
+  cfg.setupMiddlewares = (middlewares, devServer) => {
+    if (originalSetupMiddlewares) {
+      middlewares = originalSetupMiddlewares(middlewares, devServer);
+    }
+    setupHealthEndpoints(devServer, healthPluginInstance);
+    return middlewares;
+  };
+}
+
 webpackConfig.devServer = (devServerConfig) => {
-  // webpack-dev-server v5 removed onBeforeSetupMiddleware/onAfterSetupMiddleware.
-  // CRA 5 still injects them which crashes the schema validation — strip & migrate.
-  const before = devServerConfig.onBeforeSetupMiddleware;
-  const after = devServerConfig.onAfterSetupMiddleware;
-  delete devServerConfig.onBeforeSetupMiddleware;
-  delete devServerConfig.onAfterSetupMiddleware;
-
-  // v5: `https`/`http2` moved under `server`. Migrate if CRA injected them.
-  if (devServerConfig.https !== undefined) {
-    const httpsOpts = devServerConfig.https;
-    delete devServerConfig.https;
-    delete devServerConfig.http2;
-    devServerConfig.server = httpsOpts
-      ? { type: "https", options: typeof httpsOpts === "object" ? httpsOpts : undefined }
-      : { type: "http" };
-  }
-  if (before || after) {
-    const prevSetup = devServerConfig.setupMiddlewares;
-    devServerConfig.setupMiddlewares = (middlewares, devServer) => {
-      if (before) before(devServer);
-      if (prevSetup) middlewares = prevSetup(middlewares, devServer);
-      if (after) after(devServer);
-      return middlewares;
-    };
-  }
-
-  // Add health check endpoints if enabled
-  if (config.enableHealthCheck && setupHealthEndpoints && healthPluginInstance) {
-    const originalSetupMiddlewares = devServerConfig.setupMiddlewares;
-
-    devServerConfig.setupMiddlewares = (middlewares, devServer) => {
-      // Call original setup if exists
-      if (originalSetupMiddlewares) {
-        middlewares = originalSetupMiddlewares(middlewares, devServer);
-      }
-
-      // Setup health endpoints
-      setupHealthEndpoints(devServer, healthPluginInstance);
-
-      return middlewares;
-    };
-  }
-
+  migrateServerOption(devServerConfig);
+  migrateMiddlewareOptions(devServerConfig);
+  applyHealthEndpoints(devServerConfig);
   return devServerConfig;
 };
 
@@ -113,13 +113,12 @@ if (isDevServer) {
     const { withVisualEdits } = require("@emergentbase/visual-edits/craco");
     webpackConfig = withVisualEdits(webpackConfig);
   } catch (err) {
-    if (err.code === 'MODULE_NOT_FOUND' && err.message.includes('@emergentbase/visual-edits/craco')) {
-      console.warn(
-        "[visual-edits] @emergentbase/visual-edits not installed — visual editing disabled."
-      );
-    } else {
+    const missingVisualEdits =
+      err.code === 'MODULE_NOT_FOUND' && err.message.includes('@emergentbase/visual-edits/craco');
+    if (!missingVisualEdits) {
       throw err;
     }
+    // visual-edits not installed — silently disable visual editing.
   }
 }
 

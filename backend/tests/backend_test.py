@@ -81,19 +81,26 @@ class TestMissions:
         d = r.json()
         assert d["id"] == mid and "tasks" in d
 
-    def test_decompose_creates_mission_and_six_tasks(self, s):
+    def _create_mission(self, s):
         payload = {"objective": "TEST_ Automatisierte Reporting-Pipeline einführen", "priority": "hoch"}
         r = s.post(f"{API}/missions/decompose", json=payload, timeout=20)
         assert r.status_code == 200, r.text
-        d = r.json()
+        return payload, r.json()
+
+    def test_decompose_returns_mission_with_six_tasks(self, s):
+        payload, d = self._create_mission(s)
         assert d["objective"] == payload["objective"]
         assert d["priority"] == "hoch"
         assert "tasks" in d and len(d["tasks"]) == 6
-        # verify persistence via GET
+
+    def test_decompose_persists_tasks(self, s):
+        _, d = self._create_mission(s)
         g = s.get(f"{API}/missions/{d['id']}")
         assert g.status_code == 200
         assert len(g.json()["tasks"]) == 6
-        # verify activity log got written
+
+    def test_decompose_writes_activity_log(self, s):
+        payload, _ = self._create_mission(s)
         logs = s.get(f"{API}/activity-logs").json()
         assert any(payload["objective"][:30] in (l.get("message") or "") for l in logs)
 
@@ -135,10 +142,10 @@ class TestKnowledge:
         c = s.post(f"{API}/knowledge", json=payload)
         assert c.status_code == 200
         kid = c.json()["id"]
-        assert c.json()["active"] == True
+        assert c.json()["active"]
         # patch toggle active
         p = s.patch(f"{API}/knowledge/{kid}", json={"data": {"active": False}})
-        assert p.status_code == 200 and p.json()["active"] == False
+        assert p.status_code == 200 and not p.json()["active"]
         # delete
         d = s.delete(f"{API}/knowledge/{kid}")
         assert d.status_code == 200
