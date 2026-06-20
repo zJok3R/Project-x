@@ -61,6 +61,32 @@ let webpackConfig = {
 };
 
 webpackConfig.devServer = (devServerConfig) => {
+  // webpack-dev-server v5 removed onBeforeSetupMiddleware/onAfterSetupMiddleware.
+  // CRA 5 still injects them which crashes the schema validation — strip & migrate.
+  const before = devServerConfig.onBeforeSetupMiddleware;
+  const after = devServerConfig.onAfterSetupMiddleware;
+  delete devServerConfig.onBeforeSetupMiddleware;
+  delete devServerConfig.onAfterSetupMiddleware;
+
+  // v5: `https`/`http2` moved under `server`. Migrate if CRA injected them.
+  if (devServerConfig.https !== undefined) {
+    const httpsOpts = devServerConfig.https;
+    delete devServerConfig.https;
+    delete devServerConfig.http2;
+    devServerConfig.server = httpsOpts
+      ? { type: "https", options: typeof httpsOpts === "object" ? httpsOpts : undefined }
+      : { type: "http" };
+  }
+  if (before || after) {
+    const prevSetup = devServerConfig.setupMiddlewares;
+    devServerConfig.setupMiddlewares = (middlewares, devServer) => {
+      if (before) before(devServer);
+      if (prevSetup) middlewares = prevSetup(middlewares, devServer);
+      if (after) after(devServer);
+      return middlewares;
+    };
+  }
+
   // Add health check endpoints if enabled
   if (config.enableHealthCheck && setupHealthEndpoints && healthPluginInstance) {
     const originalSetupMiddlewares = devServerConfig.setupMiddlewares;

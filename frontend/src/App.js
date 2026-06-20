@@ -1,55 +1,52 @@
-import { useEffect } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { AnimatePresence } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
+import { ThemeProvider } from "@/context/ThemeContext";
+import AppShell from "@/components/AppShell";
+import { api } from "@/lib/api";
+import { Toaster } from "@/components/ui/sonner";
+import CommandCenter from "@/pages/CommandCenter";
+import Agents from "@/pages/Agents";
+import AgentDetail from "@/pages/AgentDetail";
+import Missions from "@/pages/Missions";
+import Workflows from "@/pages/Workflows";
+import Knowledge from "@/pages/Knowledge";
+import Execution from "@/pages/Execution";
+import Analytics from "@/pages/Analytics";
+import Settings from "@/pages/Settings";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
-
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
-
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
+function Shell() {
+  const location = useLocation();
+  const { data: cc, refetch } = useQuery({ queryKey: ["command-center"], queryFn: api.commandCenter });
 
   return (
-    <div>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
+    <AppShell rightData={cc}>
+      <AnimatePresence mode="wait">
+        <Routes location={location} key={location.pathname}>
+          <Route path="/" element={<CommandCenter refetchRight={refetch} />} />
+          <Route path="/agents" element={<Agents />} />
+          <Route path="/agents/:id" element={<AgentDetail />} />
+          <Route path="/missions" element={<Missions />} />
+          <Route path="/workflows" element={<Workflows />} />
+          <Route path="/knowledge" element={<Knowledge />} />
+          <Route path="/execution" element={<Execution />} />
+          <Route path="/analytics" element={<Analytics />} />
+          <Route path="/settings" element={<Settings />} />
+        </Routes>
+      </AnimatePresence>
+    </AppShell>
   );
-};
+}
 
 function App() {
   return (
-    <div className="App">
+    <ThemeProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
+        <Shell />
+        <Toaster position="top-right" />
       </BrowserRouter>
-    </div>
+    </ThemeProvider>
   );
 }
 
