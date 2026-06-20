@@ -1,0 +1,130 @@
+{
+  "project_name": "AgenticOS Premium Web App",
+  "domain": "dashboard",
+  "theme": {
+    "mode": "dark",
+    "archetype": "Archetype 5 (Luxury) - Technical Mission Control Variant",
+    "description": "Dark luxury theme with optional light mode toggle. Inspired by the precision of mission control systems and premium fintech platforms like Bloomberg Terminal. Strong typography, quiet density, crisp hierarchy, refined panels with depth, subtle borders, layered surfaces, and restrained glows."
+  },
+  "language": {
+    "ui": "German (de-DE)",
+    "rules": "The entire interface MUST be in German."
+  },
+  "typography": {
+    "fonts": {
+      "headings": {
+        "family": "Outfit",
+        "weights": ["300", "500", "700"],
+        "description": "A crisp, geometric sans-serif for a technical but premium feel. BANNED: Inter, Space Grotesk, Roboto."
+      },
+      "body": {
+        "family": "Manrope",
+        "weights": ["400", "500", "600"],
+        "description": "Clean, highly legible geometric body font optimized for data density."
+      },
+      "mono": {
+        "family": "JetBrains Mono",
+        "weights": ["400"],
+        "description": "Used for workflow execution logs, analytics data points, and code blocks."
+      }
+    },
+    "rules": [
+      "Headlines (H1-H3) MUST use tracking-tight.",
+      "Overlines and Labels MUST be Uppercase, text-xs, and tracking-[0.2em].",
+      "Limit heading size: H1 max text-5xl.",
+      "Local font hosting only."
+    ]
+  },
+  "colors": {
+    "background": {
+      "app": "#0A0A0A",
+      "panel": "#121212",
+      "panel_hover": "#1A1A1A"
+    },
+    "borders": {
+      "subtle": "rgba(255, 255, 255, 0.08)",
+      "active": "rgba(255, 255, 255, 0.2)"
+    },
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#A1A1AA",
+      "muted": "#71717A",
+      "inverse": "#000000"
+    },
+    "accents": {
+      "brand": "#F4F4F5",
+      "success": "#22C55E",
+      "warning": "#F59E0B",
+      "error": "#EF4444",
+      "info": "#3B82F6"
+    },
+    "rules": [
+      "BANNED COLORS: Teal green/blue (#1B93A4), Purple (#9D4CDD), Purple-blue gradients.",
+      "No generic SaaS cards or playful AI styling.",
+      "No cheap neon looks. Use muted/desaturated utility colors.",
+      "Ensure minimum 4.5:1 contrast ratio for normal text."
+    ]
+  },
+  "layout": {
+    "spacing": {
+      "strategy": "Generous spacing philosophy mixed with high density 'Control Room' grid.",
+      "panels": "Containers with borders must have internal padding (p-6 or p-8)."
+    },
+    "structure": {
+      "left_nav": "Primary navigation: Command Center, Agents, Missions, Workflows, Knowledge, Execution, Analytics, Settings.",
+      "top_strip": "Global search/command input, active workspace, approvals, live status, profile/security state.",
+      "right_panel": "Contextual details, approvals, active context, system events.",
+      "main_content": "MODE B: 'Control Room' Grid. Tight gaps (gap-4 or gap-6). Col-span logic tailored for widgets."
+    }
+  },
+  "components": {
+    "surfaces": {
+      "cards": "Flat background, 1px subtle border (border-white/10), no heavy drop shadows. Hover: Slight lift, subtle shadow, border brightens.",
+      "glass": "Used for sticky headers/top strip. bg-black/60 backdrop-blur-xl border-b border-white/10."
+    },
+    "interactive": {
+      "buttons": "Sharp edges (rounded-none or max rounded-sm). Primary: white background, black text. Secondary: transparent, border white/20.",
+      "forms": "Use Shadcn components. Strip the default Vercel look. Use dark backgrounds with high-contrast focus rings (focus:ring-white/50)."
+    },
+    "3d_visuals": {
+      "agent_core": "Central hero 3D Agent Core. Abstract, technical, minimal. Use react-force-graph-3d or TSParticles with a transparent background. Meaningful status visuals, not decoration."
+    }
+  },
+  "motion": {
+    "strategy": "Functional motion only. No bouncy spring physics.",
+    "effects": "Page transitions with blur/fade/translate, panel reveals, staged content loading, hover depth, animated workflow timelines, counter animations."
+  },
+  "media": {
+    "image_urls": {
+      "avatars": {
+        "description": "Professional avatars for human intervention controls and user profiles.",
+        "urls": [
+          "https://images.pexels.com/photos/12396627/pexels-photo-12396627.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+          "https://images.pexels.com/photos/31307734/pexels-photo-31307734.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+        ]
+      },
+      "textures": {
+        "description": "Dark abstract geometric textures for subtle panel backgrounds or Agent Core environment mapping.",
+        "urls": [
+          "https://images.pexels.com/photos/9701960/pexels-photo-9701960.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+        ]
+      }
+    },
+    "icons": {
+      "library": "lucide-react",
+      "usage": "Use crisp, technical iconography consistent with a mission control dashboard."
+    }
+  },
+  "testing": {
+    "attributes": "All interactive and key informational elements MUST include a data-testid attribute (kebab-case, role-based)."
+  },
+  "instructions_to_main_agent": [
+    "Translate the entire interface to German (de-DE).",
+    "Implement the 'Control Room' grid logic strictly using Tailwind CSS.",
+    "Integrate a 3D or particle visualization for the '3D Agent Core' using a suitable library.",
+    "Do NOT use real AI providers; MOCKED AI all behaviors, mission executions, and workflow statuses.",
+    "Apply data-testid to all interactive elements for test-driven development.",
+    "Use Shadcn UI components but heavily customize them to match the dark luxury/mission control aesthetic (remove generic rounded borders, enhance contrast).",
+    "No playful styles, no purple/teal glows. Maintain a strict, high-end technical vibe."
+  ]
+}
